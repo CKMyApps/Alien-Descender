@@ -115,6 +115,7 @@ const ctx = canvas.getContext("2d");
 const cells = 32;
 const rowsVisible = 20;
 const craftRow = 2;
+const shotRange = 5;
 const palette = {sea:"#f5f5f5", edge:"#9c9c9c", ink:"#151515", bomb:"#191919", charge:"#191919", shot:"#111111"};
 const sprites = {
   alien: ["....####........####....","......############......","##....############....##","###..###..####..###..###","########################","..####################..","....#####.####.#####....","......###......###......",".....####......####....."],
@@ -128,7 +129,7 @@ const heldPointers = new Map();
 const pending = {move:null,fire:false};
 const touchButtons = [...document.querySelectorAll(".control")];
 const noTone = !window.AudioContext && !window.webkitAudioContext;
-const clock = {next:0, shotUntil:0};
+const clock = {next:0, shotUntil:0, shotEndRow:craftRow};
 let sound = !noTone && readSetting("sound") === "on";
 let audio;
 let state = "ready";
@@ -237,8 +238,10 @@ function held(action) {
     || [...heldPointers.values()].includes(action);
 }
 function queueAction(action) {
-  if (action === "fire") pending.fire = true;
-  else pending.move = action;
+  if (action === "fire") {
+    pending.fire = true;
+    showShot(performance.now(),false);
+  } else pending.move = action;
 }
 function randomInt(min,max) {
   return min + Math.floor(Math.random()*(max-min+1));
@@ -276,6 +279,20 @@ function nextRow() {
 function canDestroy(target,position) {
   return target && target.x >= position+1 && target.x+target.size <= position+3;
 }
+// The narrow down-facing beam hits the first aligned obstacle, not the farthest.
+function showShot(now,destroy) {
+  clock.shotUntil = now+190;
+  clock.shotEndRow = craftRow;
+  for (let i=craftRow;i<=Math.min(craftRow+shotRange,rows.length-1);i++) {
+    const row = rows[i];
+    if (x+1 < row.left || x+3 > row.right) break;
+    clock.shotEndRow = i;
+    if (canDestroy(row.obstacle,x)) {
+      if (destroy) row.obstacle = null;
+      break;
+    }
+  }
+}
 function overlaps(target,position) {
   return target && position < target.x+target.size && position+4 > target.x;
 }
@@ -307,9 +324,8 @@ function step(now) {
 
   const row = rows[craftRow];
   if (fire) {
-    clock.shotUntil = now+115;
+    showShot(now,true);
     tone("fire");
-    if (canDestroy(row.obstacle,x)) row.obstacle = null;
   }
   if (x < row.left || x+4 > row.right) {
     finish("You hit the canyon wall.");
@@ -369,8 +385,8 @@ function render(now) {
   }
   if (state === "running" && now < clock.shotUntil) {
     ctx.fillStyle = palette.shot;
-    ctx.fillRect(x*8+13,craftRow*8,6,7);
-    ctx.fillRect(x*8+15,craftRow*8+7,2,3);
+    ctx.fillRect(x*8+13,craftRow*8,6,4);
+    ctx.fillRect(x*8+15,craftRow*8+4,2,(clock.shotEndRow-craftRow)*8+3);
   }
 }
 function updateScore() {
@@ -416,7 +432,7 @@ $("#sound").addEventListener("click",() => {
 });
 window.addEventListener("keydown",(event) => {
   if (event.altKey || event.metaKey || event.ctrlKey) return;
-  const key = event.key;
+  const key = event.code === "Space" || event.key === "Spacebar" ? " " : event.key;
   if (key === "Enter" && !event.repeat && state !== "running" && !(event.target instanceof HTMLButtonElement) && !(event.target instanceof HTMLAnchorElement)) {
     event.preventDefault();
     play();
@@ -428,12 +444,12 @@ window.addEventListener("keydown",(event) => {
     return;
   }
   const action = controlKeys.get(key);
-  if (!action || state !== "running" || (key === " " && event.target instanceof HTMLButtonElement)) return;
+  if (!action || state !== "running") return;
   event.preventDefault();
   if (!activeKeys.has(key)) queueAction(action);
   activeKeys.add(key);
 });
-window.addEventListener("keyup",(event) => activeKeys.delete(event.key));
+window.addEventListener("keyup",(event) => activeKeys.delete(event.code === "Space" || event.key === "Spacebar" ? " " : event.key));
 window.addEventListener("blur",() => { if (state === "running") pauseGame(); });
 document.addEventListener("visibilitychange",() => { if (document.hidden && state === "running") pauseGame(); });
 
@@ -441,7 +457,7 @@ touchButtons.forEach((button) => {
   button.addEventListener("pointerdown",(event) => {
     if (state !== "running" || event.button !== 0) return;
     event.preventDefault();
-    button.setPointerCapture(event.pointerId);
+    try { button.setPointerCapture?.(event.pointerId); } catch {}
     heldPointers.set(event.pointerId,button.dataset.control);
     queueAction(button.dataset.control);
     updateTouch();
