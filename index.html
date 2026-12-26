@@ -52,6 +52,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#111817">
+<link rel="manifest" href="./manifest.webmanifest">
 <title>Alien Descender · CK My Apps</title>
 <style>
 :root{color-scheme:dark;--bg:#111817;--panel:#192421;--border:#394943;--muted:#b0bcb5;--light:#edf2e9;--accent:#d3f793}
@@ -532,5 +533,11 @@ requestAnimationFrame(frame);
 <!-- Cloudflare Web Analytics -->
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"9d9104cbb1cb4f1a93ffa1e0dade2a8f"}'></script>
 <!-- End Cloudflare Web Analytics -->
+<script>
+/* CK My Apps: install and offline support for this game only. */
+if (("serviceWorker" in navigator) && /^(https?):$/.test(location.protocol)) {
+  navigator.serviceWorker.register("./sw.js", {scope:"./"}).catch(() => {});
+}
+</script>
 </body>
 </html>
